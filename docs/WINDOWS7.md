@@ -24,6 +24,8 @@ runtime behavior on Windows 7 still need verification on real hardware or a VM.
   DirectWrite/Platform Update pieces used by the shell integration)
 - A graphics driver with Vulkan support, or OpenGL 3.3+; older Intel drivers
   that only expose OpenGL 3.1 can use a Mesa/llvmpipe `opengl32.dll` fallback
+- Visual C++ 2015-2022 Redistributable (x64) and the Universal C Runtime
+  (KB2999226), or a build made with `.\scripts\build-windows7.ps1 -StaticCrt`
 - Visual Studio Build Tools with the MSVC linker (for native builds)
 
 ## Running the existing release with VxKex
