@@ -19,7 +19,7 @@ jobs:
     - name: Install nightly Rust with rust-src
       uses: dtolnay/rust-toolchain@nightly
       with:
-        components: rust-src
+        components: rust-src, rustfmt
 
     - name: Check Rust formatting
       run: cargo fmt --all -- --check
