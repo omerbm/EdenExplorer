@@ -117,10 +117,7 @@ fn main() -> eframe::Result<()> {
 // and OpenGL among adapters of the same kind. Windows 7 has no DX12, so Vulkan
 // and OpenGL are the remaining hardware backends there. The software renderer
 // must not win on backend alone.
-fn adapter_rank(
-    device_type: eframe::wgpu::DeviceType,
-    backend: eframe::wgpu::Backend,
-) -> (u8, u8) {
+fn adapter_rank(device_type: eframe::wgpu::DeviceType, backend: eframe::wgpu::Backend) -> (u8, u8) {
     use eframe::wgpu::{Backend, DeviceType};
 
     let hardware = match device_type {

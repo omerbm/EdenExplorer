@@ -53,7 +53,10 @@ fn windows_7_drops_dx12_but_keeps_explicit_vulkan_or_opengl() {
         wgpu_backends_for_windows(true, Some(Backends::VULKAN | Backends::GL)),
         Backends::VULKAN | Backends::GL
     );
-    assert_eq!(wgpu_backends_for_windows(true, Some(Backends::GL)), Backends::GL);
+    assert_eq!(
+        wgpu_backends_for_windows(true, Some(Backends::GL)),
+        Backends::GL
+    );
     assert_eq!(
         wgpu_backends_for_windows(false, Some(Backends::DX12 | Backends::VULKAN)),
         Backends::DX12 | Backends::VULKAN
