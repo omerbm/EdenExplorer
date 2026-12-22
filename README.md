@@ -166,6 +166,9 @@ Settings → Plugins. Plugins can expose commands and context-menu actions, and
 Everything results open in a normal EdenExplorer virtual results tab. Plugin
 enable/disable changes take effect after restarting EdenExplorer.
 
+For experimental Windows 7 SP1 x64 support (VxKex or a native win7 target
+build), see [docs/WINDOWS7.md](docs/WINDOWS7.md).
+
 ## 🗺️ Roadmap
 
 ### 🚀 Upcoming Beta Features

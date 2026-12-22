@@ -13,7 +13,9 @@ use crate::platform::windows::fonts::apply_custom_font_definitions;
 use crate::platform::windows::launch::{
     LaunchError, acquire_or_forward, existing_directories, parse_args,
 };
-use crate::platform::windows::runtime::{initialize_com, primary_screen_size, show_error};
+use crate::platform::windows::runtime::{
+    initialize_com, is_windows_7_or_older, primary_screen_size, show_error,
+};
 use crate::platform::windows::windowsoverrides::set_egui_ctx;
 use eframe::{NativeOptions, egui};
 
@@ -111,12 +113,14 @@ fn main() -> eframe::Result<()> {
     )
 }
 
-// Real hardware first (a discrete GPU, then integrated), then DX12 among
-// adapters of the same kind. The software renderer must not win on backend alone.
+// Real hardware first (a discrete GPU, then integrated), then DX12, Vulkan,
+// and OpenGL among adapters of the same kind. Windows 7 has no DX12, so Vulkan
+// and OpenGL are the remaining hardware backends there. The software renderer
+// must not win on backend alone.
 fn adapter_rank(
     device_type: eframe::wgpu::DeviceType,
     backend: eframe::wgpu::Backend,
-) -> (u8, bool) {
+) -> (u8, u8) {
     use eframe::wgpu::{Backend, DeviceType};
 
     let hardware = match device_type {
@@ -125,7 +129,33 @@ fn adapter_rank(
         DeviceType::VirtualGpu | DeviceType::Other => 1,
         DeviceType::Cpu => 0,
     };
-    (hardware, backend == Backend::Dx12)
+    let backend_rank = match backend {
+        Backend::Dx12 => 3,
+        Backend::Vulkan => 2,
+        Backend::Gl => 1,
+        _ => 0,
+    };
+    (hardware, backend_rank)
+}
+
+// Windows 7 cannot create a DX12 device (VxKex only stubs the D3D12 entry
+// points), so remove that backend before wgpu enumerates adapters. Preserve a
+// usable explicit WGPU_BACKEND override; if the override asks only for DX12,
+// fall back to Vulkan/OpenGL instead of leaving no backend at all.
+fn wgpu_backends_for_windows(
+    legacy_windows: bool,
+    requested: Option<eframe::wgpu::Backends>,
+) -> eframe::wgpu::Backends {
+    use eframe::wgpu::Backends;
+
+    let mut backends = requested.unwrap_or(Backends::PRIMARY | Backends::GL);
+    if legacy_windows {
+        backends.remove(Backends::DX12);
+        if backends.is_empty() {
+            backends = Backends::VULKAN | Backends::GL;
+        }
+    }
+    backends
 }
 
 // Keep the hover highlight on the cursor. With Vulkan, or with vsync (eframe's
@@ -135,12 +165,15 @@ fn adapter_rank(
 // (`SurfaceConfig::LOW_LATENCY`); this keeps that.
 // Eden repaints on demand, so this only costs anything while the UI changes;
 // animations ask for their next frame at ANIMATION_FRAME_INTERVAL instead of
-// right away, so they don't run uncapped.
+// right away, so they don't run uncapped. On Windows 7, wgpu uses Vulkan or
+// OpenGL because DX12 does not exist.
 fn low_latency_wgpu_options() -> eframe::egui_wgpu::WgpuConfiguration {
     use eframe::egui_wgpu::{SurfaceConfig, WgpuConfiguration, WgpuSetup, WgpuSetupCreateNew};
     use eframe::wgpu;
 
     let mut setup = WgpuSetupCreateNew::without_display_handle();
+    setup.instance_descriptor.backends =
+        wgpu_backends_for_windows(is_windows_7_or_older(), wgpu::Backends::from_env());
     setup.native_adapter_selector = Some(std::sync::Arc::new(|adapters, surface| {
         adapters
             .iter()

@@ -15,19 +15,21 @@ use eframe::egui;
 use egui::Context;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use std::sync::atomic::{AtomicBool, AtomicPtr, Ordering};
-use std::sync::{Mutex, RwLock};
+use std::sync::{Mutex, OnceLock, RwLock};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Dwm::*;
 use windows::Win32::Graphics::Gdi::{
-    ClientToScreen, GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
+    ClientToScreen, GetDC, GetDeviceCaps, GetMonitorInfoW, LOGPIXELSX, MONITOR_DEFAULTTONEAREST,
+    MONITORINFO, MonitorFromWindow, ReleaseDC,
 };
 use windows::Win32::System::DataExchange::{
     AddClipboardFormatListener, RemoveClipboardFormatListener,
 };
+use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
 use windows::Win32::UI::Controls::MARGINS;
-use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::WindowsAndMessaging::*;
+use windows::core::PCSTR;
 
 const MIN_WIDTH: i32 = 600;
 const MIN_HEIGHT: i32 = 400;
@@ -57,6 +59,46 @@ pub fn clamp_dialog_size(size: [f32; 2], available: egui::Vec2) -> [f32; 2] {
 // DPI scale factor (1.0 at 96 DPI).
 fn dpi_scale(dpi: u32) -> f32 {
     if dpi == 0 { 1.0 } else { dpi as f32 / 96.0 }
+}
+
+type GetDpiForWindowFn = unsafe extern "system" fn(HWND) -> u32;
+
+fn load_get_dpi_for_window() -> Option<GetDpiForWindowFn> {
+    unsafe {
+        let module = GetModuleHandleW(windows::core::w!("user32.dll")).ok()?;
+        let proc = GetProcAddress(module, PCSTR(c"GetDpiForWindow".as_ptr().cast()))?;
+        Some(std::mem::transmute::<
+            unsafe extern "system" fn() -> isize,
+            GetDpiForWindowFn,
+        >(proc))
+    }
+}
+
+// Windows 7 does not export GetDpiForWindow (introduced in Windows 10 1607).
+// Resolve it dynamically so the same binary works on both Windows 7 and
+// Windows 10/11; on Windows 7 use the system DPI reported for the window.
+fn dpi_for_window(hwnd: HWND) -> u32 {
+    static GET_DPI_FOR_WINDOW: OnceLock<Option<GetDpiForWindowFn>> = OnceLock::new();
+
+    if let Some(get_dpi) = *GET_DPI_FOR_WINDOW.get_or_init(load_get_dpi_for_window) {
+        let dpi = unsafe { get_dpi(hwnd) };
+        if dpi != 0 {
+            return dpi;
+        }
+    }
+    fallback_dpi_for_window(hwnd)
+}
+
+fn fallback_dpi_for_window(hwnd: HWND) -> u32 {
+    unsafe {
+        let hdc = GetDC(Some(hwnd));
+        if hdc.0.is_null() {
+            return 96;
+        }
+        let dpi = GetDeviceCaps(Some(hdc), LOGPIXELSX);
+        let _ = ReleaseDC(Some(hwnd), hdc);
+        if dpi > 0 { dpi as u32 } else { 96 }
+    }
 }
 
 // Screen-space rectangle covered by the caption buttons, given the client
@@ -637,7 +679,7 @@ unsafe extern "system" fn custom_wndproc(
                     right: bottom_right.x,
                     bottom: bottom_right.y,
                 };
-                let scale = dpi_scale(GetDpiForWindow(hwnd));
+                let scale = dpi_scale(dpi_for_window(hwnd));
                 let caption = caption_buttons_rect(client, scale);
 
                 // The resize band lives outside the client area, like a
