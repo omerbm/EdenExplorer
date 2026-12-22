@@ -1,6 +1,8 @@
 name: Windows 7 Build Check
 
 on:
+  push:
+    branches: [win7-port]
   workflow_dispatch:
 
 permissions:

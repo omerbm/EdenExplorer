@@ -71,9 +71,10 @@ machine does not have the Visual C++ runtime installed:
 The output binaries are placed in `target\x86_64-win7-windows-msvc\release\`
 and copied to `release-windows7\`.
 
-This repo also has a manually triggered `Windows 7 Build Check` workflow
-(`.github/workflows/windows7-check.yml`) that compiles and tests the win7
-target on a Windows runner.
+The `Windows 7 Build Check` workflow
+(`.github/workflows/windows7-check.yml`) runs on pushes to `win7-port` and can
+also be dispatched manually once it is on the default branch. It compiles the
+win7 target and runs unit tests on a Windows runner.
 
 ## Known limitations
 
